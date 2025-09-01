@@ -54,7 +54,7 @@ for shard_seed in shard_seeds:
     inv_mass_matrix = V # this helps reduce number of leapfrog steps required
 
     t = time.time()
-    samples_approx, info = sample_nuts(sample_rng, p_prod, 5e-1, beta_init, steps, burnin, inv_mass_matrix)
+    samples_approx, info = sample_nuts(sample_rng, p_prod, 5e-1, beta_init, steps, burnin, inv_mass_matrix=inv_mass_matrix)
     sample_times.append(time.time() - t)    
 
     jnp.save(experiment_dir + f'data/samples_seed{shard_seed}_gp.npy', samples_approx)

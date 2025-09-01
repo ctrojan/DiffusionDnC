@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+
 import jax
 from jax import numpy as jnp
-from dnc.metrics import d_mah, d_iad, d_skew
-from dnc.transform_merges import consensus, swiss, matsqrt
+import pickle
+from dnc.metrics import d_mah, d_iad, d_skew, d_ksd
+from dnc.transform_merges import consensus, swiss, matsqrt, svdmatsqrt
 experiment_dir = 'experiments/spambase/'
 
 shard_seeds = [i for i in range(10,15)]
@@ -11,17 +13,21 @@ shard_samples = [jnp.load(experiment_dir + f'data/shard_samples_seed{i}.npy') fo
 samples_exact = jnp.load(experiment_dir + 'data/samples_exact.npy')
 dim = samples_exact.shape[1]; n_samp = shard_samples[0].shape[1]; M = shard_samples[0].shape[0]
 
+with open(experiment_dir + 'data/grad_fn.pickle', 'rb') as f:
+    grad_fn = pickle.load(f)
+grad_fn = jax.jit(grad_fn)
+
 def print_results(method, samps):
     results = []
-    for i in range(len(shard_seeds)):
-        results.append([d_mah(samps[i], samples_exact), d_iad(samps[i], samples_exact), d_skew(samps[i], samples_exact)])
+    for i in range(len(samps)):
+        results.append([d_mah(samps[i], samples_exact), d_iad(samps[i], samples_exact), d_skew(samps[i], samples_exact), d_ksd(samps[i], grad_fn)])
     results = jnp.array(results)
     results_avg = jnp.mean(results, axis=0)
     results_std = jnp.std(results, axis=0)
-    print(method+' & '+' & '.join([str(jnp.round(results_avg[i],2))[:4]+' ('+str(jnp.round(results_std[i],2))[:4]+')' for i in range(3)])+' \\\\')
+    print(method+' & '+' & '.join([str(jnp.round(results_avg[i],2))[:4]+' ('+str(jnp.round(results_std[i],2))[:4]+')' for i in range(4)])+' \\\\')
     return results
     
-print("Method & d_MAH & d_IAD & d_skew")    
+print("Method & d_MAH & d_IAD & d_skew & d_ksd")    
  
 # cmc
 
@@ -32,7 +38,13 @@ results_cmc = print_results('Consensus', cmc_samps)
 # swiss
 
 shard_samples_swiss = [jnp.load(experiment_dir + f'data/shard_samples_swiss_seed{i}.npy') for i in shard_seeds]
-swiss_samps = [swiss(shard_samples_swiss[i]) for i in range(len(shard_seeds))]
+swiss_samps = []
+for i in range(len(shard_seeds)):
+  try:
+    swiss_samps.append(swiss(shard_samples_swiss[i], matsqrt=svdmatsqrt))
+  except AssertionError:
+    print(i)
+    pass
 results_swiss = print_results('SwISS', swiss_samps)
 
 
@@ -62,13 +74,33 @@ print('time:',jnp.mean(times))
 # GP
 
 gp_samps = [jnp.load(experiment_dir + f'data/samples_seed{seed}_gp.npy') for seed in shard_seeds]
-gp_results = print_results('Gaussian process', gp_samps)
+results_gp = print_results('Gaussian process', gp_samps)
 times = jnp.load(experiment_dir + f'data/times_gp.npy')
 print('times:',times)
+
+
+# NAP
+nap_sir_samps = [jnp.load(experiment_dir + f'data/samples_seed{seed}_nap.npy') for seed in shard_seeds]
+print_results('NAP-SIR', nap_sir_samps)
+times = jnp.load(experiment_dir + f'data/times_nap.npy')
+print('times:',times)
+
+nap_mcmc_samps = [jnp.load(experiment_dir + f'data/samples_seed{seed}_nap_mcmc.npy') for seed in shard_seeds]
+results_nap = print_results('NAP-MCMC', nap_mcmc_samps)
+times = jnp.load(experiment_dir + f'data/times_nap_mcmc.npy')
+print('times:',times)
+
 
 # diffusion
 
 diff_samps = [jnp.load(experiment_dir + f'data/samples_seed{seed}_diff.npy') for seed in shard_seeds]
-diff_results = print_results('Diffusion', diff_samps)
+results_diff = print_results('Diffusion', diff_samps)
 times = jnp.load(experiment_dir + f'data/times_diff.npy')
 print('times:',times)
+
+diff_samps = [jnp.load(experiment_dir + f'data/samples_seed{seed}_diff_annealed.npy') for seed in shard_seeds]
+results_diff = print_results('Diffusion a', diff_samps)
+times = jnp.load(experiment_dir + f'data/times_diff.npy')
+print('times:',times)
+
+

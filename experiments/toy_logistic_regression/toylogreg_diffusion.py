@@ -84,6 +84,6 @@ x0 = jax.random.normal(init_rng, shape)@scale_M + mu
 
 t = time.time()
 samples_approx, info = annealed_mcmc_sampling(
-    sample_rng, potential_prod, (1000, dim), inner_steps, outer_steps, dt=.16, t0=t0, x_0=x0)
+    sample_rng, potential_prod, shape, inner_steps, outer_steps, dt=.16, t0=t0, x_0=x0)
 
 jnp.save(experiment_dir + f'data/samples_{method}_annealed_{M}shards.npy', samples_approx)   

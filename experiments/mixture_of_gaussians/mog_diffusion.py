@@ -2,9 +2,10 @@
 # -*- coding: utf-8 -*-
 import jax
 import jax.numpy as jnp
+import numpy as np
 import tensorflow as tf
 import time
-
+from dnc.mcmc import sample_nuts
 from dnc.diffusion_merge import EBModel, annealed_mcmc_sampling, matsqrt, normalising_transform
 from dnc.plotting import kde_contour, kde_1d
 
@@ -85,3 +86,32 @@ t = time.time() - t
 
 jnp.save(experiment_dir + f'data/samples_{method}.npy', samples_approx)  
 jnp.save(experiment_dir + f'data/times_{method}.npy', jnp.array([jnp.mean(ts),t]))
+
+# MCMC
+rng = jax.random.PRNGKey(2)
+
+def p(x):
+    return potential_prod(x,jnp.full(1, 0))[0]
+
+burnin=0; steps=500+burnin
+samples = np.zeros((10000,3))
+sample_ts = []
+for i in range(20):
+    rng, sample_rng = jax.random.split(rng)
+    sample_rng, init_rng = jax.random.split(sample_rng)
+    keys = jax.random.split(sample_rng, steps)
+    
+    beta_init = jax.random.normal(init_rng,(1,dim))@scale_M + mu
+
+    t = time.time()
+    samples_approx, info = sample_nuts(sample_rng, p, .02, beta_init, steps, burnin, warmup=100)
+    sample_ts.append(time.time()-t)
+
+    samples[(i*500):((i+1)*500),:] = samples_approx
+
+sample_ts = jnp.array(sample_ts)
+
+samples_approx = samples
+jnp.save(experiment_dir + f'data/samples_{method}_mcmc.npy', samples_approx)  
+jnp.save(experiment_dir + f'data/times_{method}_mcmc.npy', jnp.array([jnp.mean(ts),jnp.sum(sample_ts)]))
+

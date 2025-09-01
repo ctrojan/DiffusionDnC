@@ -13,12 +13,18 @@ def consensus(shard_samples):
     return cmc_samps 
 
 
-# ================= swiss =================
+# ================= SwISS =================
 def matsqrt(A):
-    # Square root by diagonalization
+    # Square root by eigendecomposition
     evalues, evectors = jnp.linalg.eigh(A)
     assert (evalues >= 0).all() # Check positive semi-definite
     return evectors * jnp.sqrt(evalues) @ jnp.transpose(evectors)
+
+def svdmatsqrt(A, eps=1e-9):
+    # Square root by singluar value decomposition
+    # More numerically stable, same output for symmetric positive definite matrices
+    u, s, v = jnp.linalg.svd(A)   
+    return (v * jnp.sqrt(s + eps)) @ jnp.transpose(v)
 
 def swiss(shard_samples, matsqrt=matsqrt):
     M = len(shard_samples)
@@ -45,7 +51,8 @@ def swiss(shard_samples, matsqrt=matsqrt):
     return swiss_samps
 
 
-def swissprod(shard_samples):
+def swissprod(shard_samples, matsqrt=matsqrt):
+    # Implementaion of SwISS for the product formulation of divide-and-conquer MCMC
     M = len(shard_samples)
     J = shard_samples[0].shape[0]
     dim = shard_samples[0].shape[1]

@@ -47,10 +47,10 @@ def p(beta):
     return sum([ fitted_logposts[i].full_post_component(beta) for i in range(M) ])
 
 
-burnin=10; steps=1000+burnin
+burnin=0; steps=500+burnin
 samples = np.zeros((10000,3))
 sample_ts = []
-for i in range(10):
+for i in range(20):
     rng, sample_rng = jax.random.split(rng)
     sample_rng, init_rng = jax.random.split(sample_rng)
     keys = jax.random.split(sample_rng, steps)
@@ -58,10 +58,10 @@ for i in range(10):
     beta_init = jax.random.normal(init_rng,(1,dim))@scale_M + mu
 
     t = time.time()
-    samples_approx, info = sample_nuts(sample_rng, p, .02, beta_init, steps, burnin)
+    samples_approx, info = sample_nuts(sample_rng, p, .02, beta_init, steps, burnin, warmup=100)
     sample_ts.append(time.time()-t)
 
-    samples[(i*1000):((i+1)*1000),:] = samples_approx
+    samples[(i*500):((i+1)*500),:] = samples_approx
 
 sample_ts = jnp.array(sample_ts)
 

@@ -1,5 +1,8 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 import jax
 from jax import numpy as jnp
+from sgmcmcjax import ksd
 
 
 def d_mah(samps_approx, samps_exact):
@@ -55,9 +58,8 @@ def d_iad(samps_approx, samps_exact, res=128, sigmas=5):
         
     return iad/(2*dim)
         
-        
-        
-        
-        
-        
-        
+def d_ksd(samples_approx, grad_fn, max_samples=5000):
+    # Kernel Stein discrepancy
+    thin_by = max(1, int(len(samples_approx)/max_samples))
+    grad_evals = grad_fn(samples_approx[::thin_by])
+    return ksd.imq_KSD(samples_approx[::thin_by], grad_evals)  

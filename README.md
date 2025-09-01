@@ -14,17 +14,18 @@ This repository is organised as follows:
 - `/src/dnc` - package implementing the merging methods in the paper as well as the MCMC samplers and discrepancy metrics.
 - `/experiments` - scripts to reproduce the results in the paper, organised by experiment. 
   - `/toy_logistic_regression` - run with `./run.sh toylogreg`
-  - `/toy_logistic_regression_bigger` - run with `./run.sh bigtoylogreg`
   - `/mixture_of_gaussians` - run with `./run.sh mog`
   - `/powerplant` - run with `./run.sh powerplant`
   - `/spambase` - run with `./run.sh spambase`
+  - `/toy_logistic_regression_bigger` - run with `./run.sh bigtoylogreg`
+  - `/spike_slab_regression` - run with `./run.sh spikelogreg`
   
 Each experiment has a setup script that loads or generates the data and generates the MCMC samples, a script for each merging method to generate the merged samples, and a script that computes the numerical comparison and generates the plots from the paper. The merging methods that do not require optimisation or MCMC sampling are executed in the comparison script. Scripts should be run from the root directory.
     
 
 ### Requirements
 
-The python requirements can be installed from `pyproject.toml` using the command above. The versions originally used are as follows:
+The python requirements can be installed from `pyproject.toml` using the command above. The versions used are as follows:
 
 Python
 
@@ -33,6 +34,7 @@ Python
   - `cola-ml == 0.0.1`
   - `flax == 0.7.4`
   - `gpjax == 0.7.1`
+  - `sgmcmcjax==0.2.13`
   - `jax == 0.4.19`
   - `jaxlib == 0.4.19`
   - `matplotlib == 3.8.0`
