@@ -4,6 +4,7 @@
 import jax
 import jax.numpy as jnp
 import blackjax
+import cloudpickle
 from blackjax.mcmc.hmc import HMCState
 experiment_dir = 'experiments/mixture_of_gaussians/'
 
@@ -67,6 +68,15 @@ rng, ds_rng = jax.random.split(rng, 2)
 beta = jnp.array([[-.4,.4,0.]])     
 shards_y = generate_data(ds_rng, ds_size, M, beta)
 y = jnp.concatenate(shards_y)
+
+
+@jax.vmap
+@jax.grad
+def grad_fn(beta):
+    return logpost(y, beta.reshape(1,len(beta))).flatten()[0]
+
+with open(experiment_dir + f'data/grad_fn.pickle', 'wb') as f:
+    cloudpickle.dump(grad_fn, f)  
 
 # sample full posterior
 rng = jax.random.PRNGKey(2024)

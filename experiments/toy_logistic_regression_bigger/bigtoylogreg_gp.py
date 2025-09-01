@@ -48,7 +48,7 @@ for seed in seeds:
     
     rng, sample_rng = jax.random.split(rng)
     t = time.time()
-    samples_approx, info = sample_nuts(sample_rng, p, 1e-2, beta_init, steps, burnin)
+    samples_approx, info = sample_nuts(sample_rng, p, 2e-2, beta_init, steps, burnin)
     sample_time = time.time() - t
 
     sample_times.append(sample_time)    

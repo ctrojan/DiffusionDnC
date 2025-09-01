@@ -9,7 +9,7 @@ import jax.numpy as jnp
 from dnc.diffusion_merge import EBModel, annealed_mcmc_sampling, normalising_transform, matsqrt
 from dnc.mcmc import sample_nuts
 experiment_dir = 'experiments/spambase/'
-
+method = "diff"
 shard_seeds = [i for i in range(10,15)]
 train_times = []
 sample_times = []
@@ -60,7 +60,7 @@ for shard_seed in shard_seeds:
         return potential_prod(x,jnp.full(1, t0))[0]
     
     beta_init = mu.reshape((1,dim))
-    burnin=10
+    burnin=100
     steps=10000 + burnin
     shape = (steps, dim)
     
@@ -68,10 +68,11 @@ for shard_seed in shard_seeds:
     rng, sample_rng = jax.random.split(rng)
     beta_init = mu.reshape((1,dim))
     t = time.time()
-    samples_approx, info = sample_nuts(sample_rng, p_prod, 5e-1, beta_init, steps, burnin, inv_mass_matrix)
+    samples_approx, info = sample_nuts(sample_rng, p_prod, 5e-1, beta_init, steps, burnin, inv_mass_matrix=inv_mass_matrix)
     sample_times.append(time.time() - t)
+    print(sample_times[-1], info)
 
-    jnp.save(experiment_dir + f'data/samples_seed{shard_seed}_diff.npy', samples_approx)
+    jnp.save(experiment_dir + f'data/samples_seed{shard_seed}_{method}.npy', samples_approx)
 
 
     # #### annealed
@@ -89,8 +90,8 @@ for shard_seed in shard_seeds:
     t = time.time()
     samples_approx, info = annealed_mcmc_sampling(
         sample_rng, potential_prod, shape, inner_steps, outer_steps, x_0=x0, dt=5e-1, t0=t0, leapfrog_steps = lfrogs, inv_mass_matrix=V) 
-    jnp.save(experiment_dir + f'data/samples_seed{shard_seed}_diff_annealed.npy', samples_approx)
+    jnp.save(experiment_dir + f'data/samples_seed{shard_seed}_{method}_annealed.npy', samples_approx)
     
 train_times = jnp.array(train_times)
 sample_times = jnp.array(sample_times)
-jnp.save(experiment_dir + f'data/times_diff.npy', jnp.array([jnp.mean(train_times),jnp.mean(sample_times)]))
+jnp.save(experiment_dir + f'data/times_{method}.npy', jnp.array([jnp.mean(train_times),jnp.mean(sample_times)]))

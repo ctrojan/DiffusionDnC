@@ -20,13 +20,11 @@ class ConjugateMMLL(gpjax.objectives.AbstractObjective):
         posterior: "gpjax.gps.ConjugatePosterior",
         train_data: gpjax.Dataset,
     ) -> gpjax.typing.ScalarFloat:
-        r"""
-            Adapted from gpjax.objectives.ConjugateMLL (https://github.com/JaxGaussianProcesses/GPJax)
-            
+        r""" Adapted from gpjax.objectives.ConjugateMLL
             Marginal y-log-likelihood of the Gaussian process, also marginalising out some mean function parameters.
 
-            Prior's mean function should have a h(x) method applying the basis functions in the mean 
-            whose coefficients are being analytically marginalised out.
+            Prior's mean function should have a h(x) method applying the basis functions in the mean whose coefficients have been analytically marginalised out.
+
         """
         x, y = train_data.X, train_data.y
 
@@ -36,6 +34,7 @@ class ConjugateMMLL(gpjax.objectives.AbstractObjective):
         Kxx = posterior.prior.kernel.gram(x)
         Kxx += cola.ops.I_like(Kxx) * posterior.prior.jitter
         
+       
         Ky = Kxx + cola.ops.I_like(Kxx) * obs_noise     
         Ky = cola.PSD(Ky)
         Ky_inv = cola.inverse(Ky)
@@ -48,21 +47,21 @@ class ConjugateMMLL(gpjax.objectives.AbstractObjective):
                         - cola.linalg.logdet(Ky) - cola.linalg.logdet(A)                                                                             
                         )
 
+
         return self.constant * log_prob
     
     
 def predictive_dist_corrected(predict_pts, posterior, train_data):  
     r"""
-    Adapted from gpjax.gps.ConjugatePosterior.predict (https://github.com/JaxGaussianProcesses/GPJax)
-    
+    Adapted from gpjax.gps.ConjugatePosterior.predict
     Specifies predictive distribution of the GP, with some mean function coefficients
-    analytically marginalised out.
+    analytically marginalised.
     """
-     
+
     K = posterior.prior.kernel.gram(train_data.X)
     Kxx = K + cola.ops.I_like(K) * posterior.prior.jitter 
     mx = posterior.prior.mean_function(train_data.X)
-    
+
     obs_noise = posterior.likelihood.obs_stddev**2
     
     Ky = Kxx + cola.ops.I_like(Kxx) * obs_noise     
@@ -98,8 +97,7 @@ class logdensity_GP():
         @dataclasses.dataclass
         class Quadratic(gpjax.mean_functions.AbstractMeanFunction):
             r"""
-            Quadratic mean function. 
-            The quadratic coefficient is a hyperparameter, the linear coefficients will be marginalised out.
+            Quadratic mean function.
             """
             V_inv: jaxtyping.Float[gpjax.typing.Array, "1"] = gpjax.base.static_field(jnp.identity(self.dim))
             beta_2: jaxtyping.Float[gpjax.typing.Array, "1"] = gpjax.base.param_field(jnp.ones((1,1)))
@@ -110,7 +108,7 @@ class logdensity_GP():
             
             def h(self,x):
                 # basis functions whose coefficients are being analytically marginalised
-                # beta_0 + x@beta_1 -> (1, x)@beta
+                # beta_0 + x@beta_1 = (1, x)@beta
                 return (jnp.hstack((jnp.ones((x.shape[0],1)), x))).transpose()
 
             def __call__(self, x: jaxtyping.Num[gpjax.typing.Array, "N D"]) -> jaxtyping.Float[gpjax.typing.Array, "N 1"]:
@@ -122,7 +120,8 @@ class logdensity_GP():
         likelihood = gpjax.likelihoods.Gaussian(num_datapoints = n)
         self.posterior = prior * likelihood
         
-
+        
+    
     def fit(self, rng, opt_lr=1e-3):
         objective=jax.jit(ConjugateMMLL(negative=True))
         optimiser = optax.adam(learning_rate=opt_lr)

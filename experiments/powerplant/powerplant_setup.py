@@ -6,9 +6,10 @@ os.environ["XLA_FLAGS"] = "--xla_force_host_platform_device_count={}".format(
     multiprocessing.cpu_count()
 )
 import ucimlrepo
+import cloudpickle
 import jax
 import jax.numpy as jnp
-from dnc.mcmc import sample_nuts, sample_subposts
+from dnc.mcmc import sample_nuts, warmup_post, sample_subposts
 
 experiment_dir = 'experiments/powerplant/'
   
@@ -49,7 +50,16 @@ def loss(beta, batch):
 def p(beta):
     return logpost(X,y,beta).flatten()[0]
 
-burnin = 100    
+
+@jax.vmap
+@jax.grad
+def grad_fn(beta):
+    return logpost(X, y, beta.reshape(1,len(beta))).flatten()[0]
+
+with open(experiment_dir + f'data/grad_fn.pickle', 'wb') as f:
+    cloudpickle.dump(grad_fn, f)  
+
+burnin = 0    
 n_samp = 50000 + burnin
 
 # full posterior
@@ -81,57 +91,47 @@ for shard_seed in shard_seeds:
     shards_y = jnp.array(jnp.split(y_perm,M))
     shards = [(shards_x[i], shards_y[i]) for i in range(M)]
     
-    # prior mean    
-    beta_inits = jnp.array([[0.,0.,0.,0.,0.,1.*jnp.sqrt(prior_var)]]*M).reshape((M, 1, dim))#sim_prior(init_rng, M).reshape((M, 1, dim))
-
-    
     # paralellise over available cores
     C = len(jax.devices())
     shards_x = jnp.split(shards_x, jnp.ceil(M/C))
     shards_y = jnp.split(shards_y, jnp.ceil(M/C))
-    beta_inits = jnp.split(beta_inits, jnp.ceil(M/C))
     
-    # tuning step sizes
-    burnin = 100
-    tune_steps = 1000 + burnin
-    
-    rng, sample_rng = jax.random.split(rng)
-    shard_keys = jax.random.split(sample_rng, M)
-    shard_keys = jnp.split(shard_keys, jnp.ceil(M/C))     
-
-    test_steps = jnp.array(jnp.exp(jnp.linspace(2,4,11)))
+    rng = jax.random.PRNGKey(shard_seed+1)
+    # tuning
+    warmup = 1000
+    rng, warmup_rng = jax.random.split(rng)
+    startpoints = []
     step_sizes = []
+    inv_mass_matrices = []
+    # prior mean    
+    beta_inits = jnp.array([[0.,0.,0.,0.,0.,1.*jnp.sqrt(prior_var)]]*M).reshape((M, 1, dim))
+    for i in range(M):
+        startpt, params = warmup_post(warmup_rng, shards[i][0], shards[i][1], beta_inits[i], 5e-4, logpost, 1/M , 1., warmup)
+        startpoints.append(startpt)
+        step_sizes.append(params['step_size'])
+        inv_mass_matrices.append(params['inverse_mass_matrix'])
+    startpoints = jnp.array(startpoints)
+    step_sizes = jnp.array(step_sizes)
+    inv_mass_matrices = jnp.array(inv_mass_matrices)
     
-    
-    rates = []
-    for step in test_steps:
-        rates_i = []
-        for i in range(int(jnp.ceil(M/C))):
-            shard_samples_i, logpost_evals_i, gradlogpost_evals_i, info = sample_subposts(shard_keys[i], shards_x[i], shards_y[i], beta_inits[i], jnp.array([[step]]*shards_x[i].shape[0]), logpost, 1/M , 1., tune_steps, burnin, 1)
-            rates_i.append(info)
-        
-        rates.append(jnp.concatenate(rates_i)) 
-        
-    rates = jnp.array(rates).transpose()
-    step_sizes = jnp.array([ test_steps[jnp.min(jnp.where(rates[i]<0.775)[0])-1] for i in range(M) ]).reshape((M,1))
-    
+    startpoints = jnp.split(startpoints, jnp.ceil(M/C))
     step_sizes = jnp.split(step_sizes, jnp.ceil(M/C))
+    inv_mass_matrices = jnp.split(inv_mass_matrices, jnp.ceil(M/C))
+    
 
     # running chains
     rng, sample_rng = jax.random.split(rng)
     shard_keys = jax.random.split(sample_rng, M)
-    shard_keys = jnp.split(shard_keys, jnp.ceil(M/C))     
-    
+    shard_keys = jnp.split(shard_keys, jnp.ceil(M/C))
 
     shard_samples = []
     logpost_evals = []
     gradlogpost_evals = []
     for i in range(int(jnp.ceil(M/C))):
         t = time.time()
-        shard_samples_i, logpost_evals_i, gradlogpost_evals_i, info = sample_subposts(shard_keys[i], shards_x[i], shards_y[i], beta_inits[i], step_sizes[i], logpost, 1/M , 1., n_samp, burnin, 1)
+        shard_samples_i, logpost_evals_i, gradlogpost_evals_i, info = sample_subposts(shard_keys[i], shards_x[i], shards_y[i], startpoints[i], step_sizes[i], inv_mass_matrices[i], logpost, 1/M , 1., n_samp, burnin, 1)
         print(info)
         print(time.time()-t)
-
         
         shard_samples.append(shard_samples_i)
         logpost_evals.append(logpost_evals_i)
@@ -149,44 +149,43 @@ for shard_seed in shard_seeds:
     
     ################################## swiss
     
-    rng = jax.random.PRNGKey(shard_seed)
+    rng = jax.random.PRNGKey(shard_seed+1)
  
-    # tuning step sizes
-    rng, sample_rng = jax.random.split(rng)
-    shard_keys = jax.random.split(sample_rng, M)
-    shard_keys = jnp.split(shard_keys, jnp.ceil(M/C))     
-
-    test_steps = jnp.array(jnp.exp(jnp.linspace(1,3,11)))
+    # tuning
+    warmup = 1000
+    rng, warmup_rng = jax.random.split(rng)
+    startpoints = []
     step_sizes = []
+    inv_mass_matrices = []
+    # prior mean    
+    beta_inits = jnp.array([[0.,0.,0.,0.,0.,1.*jnp.sqrt(prior_var)]]*M).reshape((M, 1, dim))
+    for i in range(M):
+        startpt, params = warmup_post(warmup_rng, shards[i][0], shards[i][1], beta_inits[i], 5e-4, logpost, 1., M, warmup)
+        startpoints.append(startpt)
+        step_sizes.append(params['step_size'])
+        inv_mass_matrices.append(params['inverse_mass_matrix'])
+    startpoints = jnp.array(startpoints)
+    step_sizes = jnp.array(step_sizes)
+    inv_mass_matrices = jnp.array(inv_mass_matrices)
     
-    
-    rates = []
-    for step in test_steps:
-        rates_i = []
-        for i in range(int(jnp.ceil(M/C))):
-            shard_samples_i, logpost_evals_i, gradlogpost_evals_i, info = sample_subposts(shard_keys[i], shards_x[i], shards_y[i], beta_inits[i], jnp.array([[step]]*shards_x[i].shape[0]), logpost, 1. , M, tune_steps, burnin, 1)
-            rates_i.append(info)
-        
-        rates.append(jnp.concatenate(rates_i)) 
-        
-    rates = jnp.array(rates).transpose()
-    step_sizes = jnp.array([ test_steps[jnp.min(jnp.where(rates[i]<0.775)[0])-1] for i in range(M) ]).reshape((M,1))
+    startpoints = jnp.split(startpoints, jnp.ceil(M/C))
     step_sizes = jnp.split(step_sizes, jnp.ceil(M/C))
+    inv_mass_matrices = jnp.split(inv_mass_matrices, jnp.ceil(M/C))
+    
 
     # running chains
     rng, sample_rng = jax.random.split(rng)
     shard_keys = jax.random.split(sample_rng, M)
-    shard_keys = jnp.split(shard_keys, jnp.ceil(M/C))        
+    shard_keys = jnp.split(shard_keys, jnp.ceil(M/C))
 
     shard_samples = []
     logpost_evals = []
     gradlogpost_evals = []
     for i in range(int(jnp.ceil(M/C))):
         t = time.time()
-        shard_samples_i, logpost_evals_i, gradlogpost_evals_i, info = sample_subposts(shard_keys[i], shards_x[i], shards_y[i], beta_inits[i], step_sizes[i], logpost, 1. , M, n_samp, burnin, 1)
+        shard_samples_i, logpost_evals_i, gradlogpost_evals_i, info = sample_subposts(shard_keys[i], shards_x[i], shards_y[i], startpoints[i], step_sizes[i], inv_mass_matrices[i], logpost, 1., M, n_samp, burnin, 1)
         print(info)
         print(time.time()-t)
-
         
         shard_samples.append(shard_samples_i)
         logpost_evals.append(logpost_evals_i)

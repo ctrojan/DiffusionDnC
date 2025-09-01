@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dnc"
-version = "0.0.1"
+version = "0.0.2"
 description = "Code to reproduce diffusion-based divide-and-conquer MCMC experiments"
 requires-python = ">=3.10,<3.11"
 dependencies = ["blackjax==1.0.0",
 "cola-ml==0.0.1",
 "flax==0.7.4",
 "gpjax==0.7.1",
+"sgmcmcjax==0.2.13",
 "jax==0.4.19",
 "jaxlib==0.4.19",
 "matplotlib",

@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 import jax
 from jax import numpy as jnp
-from dnc.metrics import d_mah, d_iad, d_skew
+import pickle
+from dnc.metrics import d_mah, d_iad, d_skew, d_ksd
 from dnc.transform_merges import consensus, swiss, matsqrt
 experiment_dir = 'experiments/toy_logistic_regression_bigger/'
 
@@ -11,16 +12,22 @@ shard_samples = [jnp.load(experiment_dir + f'data/shard_samples_seed{i}.npy') fo
 samples_exact = [jnp.load(experiment_dir + f'data/samples_exact_seed{i}.npy') for i in seeds]
 dim = samples_exact[0].shape[1]; n_samp = shard_samples[0].shape[1]; M = shard_samples[0].shape[0]
 
+grad_fns = []
+for seed in seeds:
+    with open(experiment_dir + f'data/grad_fn_seed{seed}.pickle', 'rb') as f:
+        grad_fn = pickle.load(f)
+    grad_fns.append(jax.jit(grad_fn))
+
 def print_results(method, samps):
     results = []
     for i in range(len(seeds)):
-        results.append([d_mah(samps[i], samples_exact[i]), d_iad(samps[i], samples_exact[i]), d_skew(samps[i], samples_exact[i])])
+        results.append([d_mah(samps[i], samples_exact[i]), d_iad(samps[i], samples_exact[i]), d_skew(samps[i], samples_exact[i]), d_ksd(samps[i], grad_fns[i])])
     results = jnp.array(results)
     results_avg = jnp.mean(results, axis=0)
     results_std = jnp.std(results, axis=0)
-    print(method+' & '+' & '.join([str(jnp.round(results_avg[i],2))[:4]+' ('+str(jnp.round(results_std[i],2))[:4]+')' for i in range(3)])+' \\\\')
+    print(method+' & '+' & '.join([str(jnp.round(results_avg[i],2))[:4]+' ('+str(jnp.round(results_std[i],2))[:4]+')' for i in range(4)])+' \\\\')
     return results
-print("Method & d_MAH & d_IAD & d_skew")    
+print("Method & d_MAH & d_IAD & d_skew & d_ksd")     
  
 # cmc
 
@@ -65,9 +72,37 @@ gp_results = print_results('Gaussian process', gp_samps)
 times = jnp.load(experiment_dir + f'data/times_gp.npy')
 print('times:',times)
 
-# diffusion
 
+# NAP
+
+nap_sir_samps = [jnp.load(experiment_dir + f'data/samples_nap_seed{seed}.npy') for seed in seeds]
+print_results('NAP-SIR', nap_sir_samps)
+times = jnp.load(experiment_dir + f'data/times_nap.npy')
+print('times:',times)
+
+nap_mcmc_samps = [jnp.load(experiment_dir + f'data/samples_nap_mcmc_seed{seed}.npy') for seed in seeds]
+print_results('NAP-MCMC', nap_mcmc_samps)
+times = jnp.load(experiment_dir + f'data/times_nap_mcmc.npy')
+print('times:',times)
+
+# diffusion
 diff_samps = [jnp.load(experiment_dir + f'data/samples_diff_seed{seed}.npy') for seed in seeds]
 diff_results = print_results('Diffusion', diff_samps)
 times = jnp.load(experiment_dir + f'data/times_diff.npy')
 print('times:',times)
+
+diff_samps = [jnp.load(experiment_dir + f'data/samples_seed{seed}_diff_annealed.npy') for seed in seeds]
+diff_results = print_results('Diffusion (annealed)', diff_samps)
+times = jnp.load(experiment_dir + f'data/times_diff.npy')
+print('times:',times)
+
+diff_samps = [jnp.load(experiment_dir + f'data/samples_diff_big_seed{seed}.npy') for seed in seeds]
+diff_results = print_results('Diffusion (big)', diff_samps)
+times = jnp.load(experiment_dir + f'data/times_diff_big.npy')
+print('times:',times)
+
+diff_samps = [jnp.load(experiment_dir + f'data/samples_seed{seed}_diff_big_annealed.npy') for seed in seeds]
+diff_results = print_results('Diffusion (annealed), big', diff_samps)
+times = jnp.load(experiment_dir + f'data/times_diff_big.npy')
+print('times:',times)
+
